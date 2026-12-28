@@ -1,6 +1,12 @@
 # 嘿！——漫 · 原生 Android 版
 
-[嘿！——漫](https://www.heiman.cc) 的原生 Android 客户端，使用 Kotlin + Jetpack Compose 编写。
+## 项目简介
+
+完全使用 AI 辅助开发的 Kotlin + Jetpack Compose 原生 Android 漫画阅读应用，作为 [嘿！——漫](https://www.heiman.cc) 的移动端客户端。
+
+- **开发方式**：opencode + deepseek v4 pro/flash
+- **技术栈**：Kotlin 2.2.20+ / Jetpack Compose（Material 3）+ Room
+
 本仓库由 [heimanmanga-flutter-app](../heimanmanga-flutter-app) 的 `native-android/` 目录独立拆分而来，
 与 Flutter 基线的对照和迁移进度统一记录在 [palan.md](palan.md)。
 
