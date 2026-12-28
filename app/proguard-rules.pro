@@ -1,0 +1,3 @@
+-keepattributes Signature
+-keep class io.xiuusi.heimanmanga.data.model.** { *; }
+-dontwarn org.slf4j.**

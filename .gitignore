@@ -1,0 +1,21 @@
+# Gradle / Android 本地构建产物与缓存
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+.cxx/
+*.iml
+.idea/
+
+# 发布签名凭据 — 绝不入库
+key.properties
+*.jks
+*.keystore
+
+# 本地规划 / 审查 / 证据归档
+/docs/
+
+# 系统与编辑器
+.DS_Store
+*.swp
