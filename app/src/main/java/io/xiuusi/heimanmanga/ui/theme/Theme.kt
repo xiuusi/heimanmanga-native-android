@@ -71,6 +71,7 @@ private fun Scheme.toColorScheme(dark: Boolean): ColorScheme {
 }
 
 private fun ColorScheme.withPureBlackSurfaces() = copy(
+    background = Color(0xFF000000),
     surface = Color(0xFF000000),
     surfaceContainerLowest = Color(0xFF000000),
     surfaceContainerLow = Color(0xFF0A0A0A),

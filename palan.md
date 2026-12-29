@@ -5,20 +5,20 @@
 - 盘点日期：2026-12-05
 - Flutter 基线：同级仓库 `../heimanmanga-flutter-app` 的 `lib/` 实现，版本 `0.1.28+4`
 - 原生工程：本仓库根目录，Kotlin + Jetpack Compose（2026-12-28 从 Flutter 仓库 `native-android/` 独立）
-- 原生当前版本：`0.1.28`（`versionCode = 4`）
+- 原生当前版本：`0.1.29`（`versionCode = 5`）
 - 当前阶段：阶段 2 已完成（阅读器手势全面重写、视觉衔接动画曲线升级、封面 Hero 与详情首帧衔接）；即将进入阶段 3（真机专项验收与 Flutter 同签名覆盖升级实测）
-- 当前下一项：`DATA-03` 同签名 Flutter → 原生覆盖升级实机验收、`READER-01/04/08` 真机边界压测、`APP-04` 平板宽度联调
-- 当前验证状态：2026-12-05 `./gradlew --offline testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 全部通过（136 项单测通过、0 失败；Lint 0 errors）；PGP110（Android 15）`connectedDebugAndroidTest` 51 项全部通过（含 `AppShellUiTest` 复跑 3/3 通过）；Flutter 同签名覆盖升级实机验收待执行
+- 当前下一项：`DATA-03` 同签名 Flutter → 原生覆盖升级实机验收、`READER-01/04/08` 真机边界压测、`APP-04` 平板宽度联调、`READER-09` 真人眨眼现场验收
+- 当前验证状态：2026-12-29 眨眼翻页相关验证：`testDebugUnitTest` 157 项通过、0 失败；`lintDebug` 0 errors；PGP110（Android 15）`ReaderSettingsUiTest`、`ReaderSettingsStoreTest`、`BlinkFaceLandmarkerTest`、`ReaderBlinkActionUiTest` 共 13 项通过、0 失败；真机手动验证权限、首次引导、指示器与相机生命周期；全量 `connectedDebugAndroidTest`、Flutter 同签名覆盖升级与真人眨眼翻页实机验收待执行
 
 ## 1. 进度概览
 
 | 状态 | 数量 | 含义 |
 | --- | ---: | --- |
 | 已迁移 | 36 | 主流程代码已具备并已接入应用，不代表所有真机场景已验收 |
-| 原生增强 | 2 | Flutter 基线之外的原生能力，迁移时保留 |
+| 原生增强 | 3 | Flutter 基线之外的原生能力，迁移时保留 |
 | 部分迁移 | 3 | 已有部分实现，待真机专项/发布验收（`APP-04`、`READER-08`、`RELEASE-01`） |
 | 未开始 | 0 | 原生端尚无对应实现 |
-| 合计 | 41 | 不以缺少依据的百分比代替实际进度 |
+| 合计 | 42 | 不以缺少依据的百分比代替实际进度 |
 
 ### 状态与验证规则
 
@@ -166,6 +166,12 @@
   - Flutter 基线：常驻细进度条，以及方向/布局切换后的真实页码与位置保持。
   - 原生现状与差距：已实现控制栏隐藏时的 2dp 常驻细进度条；竖屏页码、旋转和单双页切换仍需真机专项验收。
 
+- `READER-09` **眨眼翻页**｜状态：`原生增强`｜验证：`UI 测试通过`
+  - 需求：检测用户眨眼并翻页；设计访谈确认 v1 为任意眨眼、只翻下一页、仅横向单页/双页生效（竖向/网漫模式后续明确暂缓）。
+  - 原生现状：阅读器前台且为横向模式时运行前置 CameraX `ImageAnalysis` + MediaPipe Face Landmarker（`face_landmarker.task`），本机读取 `eyeBlinkLeft/Right`；完整「睁→闭→睁」触发，双眼阈值（闭 ≥ 0.5、睁 ≤ 0.4），每次 1.5 秒冷却，多脸取最大主脸，丢脸重置；触发源与动作解耦（`ui/reader/blink/` 下的 `BlinkDetection.kt`、`BlinkCamera.kt`、`ReaderBlinkAction.kt`、`BlinkIndicators.kt`）；设置「阅读设置 → 操作 → 眨眼翻页」默认关闭并持久化，首次可用时展示约 3 秒引导，权限说明/拒绝提示/不可用重试；控件显示时在返回按钮右侧显示眼睛图标，沉浸阅读时在前摄开孔周围显示灵动岛式胶囊，相机不可用时显示斜线眼睛；不保存、不上传画面。
+  - 验证：JVM 单测覆盖状态机、主脸选择与动作门禁；androidTest 用 MediaPipe 官方测试图（睁眼分数 0.269/0.257）与合成闭眼图（0.687/0.621）验证分数与状态机联动，并以注入触发源验证横向翻页、设置弹窗拦截与竖向模式忽略；PGP110 真机手动验证权限/引导/开关持久化/指示器/相机启动与无脸帧处理/退后台与离开阅读器释放相机。
+  - 剩余：真人在镜头前实际眨眼翻页需现场验收；v1 没有灵敏度/手势自定义 UI；竖向/网漫暂不支持；眼镜、暗光、单眼遮挡与长时间阅读功耗待更多真机场景验证。
+
 ### 2.8 设置、关于与数据管理
 
 - `SETTINGS-01` **显示与主题设置**｜状态：`已迁移`｜验证：`真机通过`
@@ -279,6 +285,12 @@
 | 原生单元测试 | 单元测试通过 | 2026-12-05；`./gradlew --offline testDebugUnitTest`，131 项通过、0 失败 |
 | Lint 与 Debug 构建 | 通过 | 2026-12-05；`./gradlew --offline lintDebug assembleDebug assembleDebugAndroidTest` 与 `bash -n tool/build_release.sh` 通过（Lint 0 errors） |
 | 设备 UI 与数据库测试 | UI 测试通过 | 2026-12-05；PGP110 / Android 15；`./gradlew --offline connectedDebugAndroidTest`，51 项通过、0 失败 |
+| 眨眼翻页 JVM 单测 | 单元测试通过 | 2026-12-29；`testDebugUnitTest` 157 项通过、0 失败（含 `BlinkDetectionTest` 15 项、`ReaderBlinkActionTest` 5 项） |
+| 眨眼翻页 Lint 与 Debug 构建 | 通过 | 2026-12-29；`lintDebug` 0 errors；`assembleDebug`、`assembleDebugAndroidTest` 通过 |
+| 眨眼翻页设备测试 | UI 测试通过 | 2026-12-29；PGP110 / Android 15；`ReaderSettingsUiTest`、`ReaderSettingsStoreTest`、`BlinkFaceLandmarkerTest`、`ReaderBlinkActionUiTest` 共 13 项通过、0 失败 |
+| 眨眼翻页真机手动验收 | 部分通过 | 2026-12-29；PGP110 / Android 15：权限说明与系统授权、首次 3 秒引导（可用时触发）、开关持久化、顶栏眼睛图标、沉浸式灵动岛胶囊、相机启动与无脸帧处理（约 5fps）、退后台约 2–5 秒释放相机、离开阅读器释放相机；切到「垂直滚动」后相机释放且不显示眼睛指示，切回「从右到左」后相机重新启动；真人实际眨眼翻页待现场验收 |
+| 发行版构建与签名校验 | 通过 | 2026-12-29；`bash tool/build_release.sh` 构建 native-v0.1.28 三 ABI release APK；包名/版本、apksigner 签名与证书一致性、SHA256SUMS 校验全部通过；发行版未在真机覆盖安装 |
+| 发行版 R8/MediaPipe 冒烟 | 修复后通过 | 2026-12-29；PLZ110 / Android 17；修复前 release 包进入阅读器时 `FaceLandmarker.createFromOptions` 抛 `ExceptionInInitializerError`（`no caller found on the stack for: C4.d`，C4.d 为被混淆的 `com.google.common.flogger.FluentLogger`），相机未启动；补充 Flogger keep 规则重编后，安装同一 release 包进入阅读器无异常、相机 ACTIVE、顶栏眼睛指示器显示；debug 包无 R8，故此前设备测试未覆盖此问题 |
 | 收藏/设置壳层实机验收 | 真机通过 | 2026-11-15；收藏切换、设置进入、占位内容滚动及返回收藏均通过 |
 | 收藏完整闭环实机验收 | 真机通过 | 2026-11-15；详情收藏/取消、收藏页展示、冷启动恢复、4 秒撤销、超时删除及详情返回刷新通过 |
 | 显示与主题实机验收 | 真机通过 | 2026-11-15；明暗三选、纯黑、动态色、预设/自定义色、冷启动恢复及快捷切换持久化通过 |
@@ -300,6 +312,7 @@
 - **现有原生数据**：`native_reading_progress` 已在首次读写 Room 前事务迁移，源值保留、已有 Room 记录优先、成功后才写完成标记；阅读设置键名未改，未静默清空。
 - **覆盖安装**：release `applicationId` 与 Flutter 相同，debug 使用 `.native` 后缀；升级路径、签名和数据访问必须实际验证。
 - **检查更新来源**：原生版本使用哪个 GitHub Releases 流尚未确定。
+- **眨眼翻页（READER-09）**：v1 固定阈值（闭 ≥ 0.5、睁 ≤ 0.4）且无灵敏度/手势配置 UI；用户已确认 v1 为任意眨眼（自然眨眼也会触发）；多脸只取最大主脸，MediaPipe 无法可靠识别单眼遮挡；竖向/网漫模式暂不支持，也不会启动相机；`tasks-vision` 锁定 1.2.3（1.3.0 起 minSdk 28），升级依赖需同步评估 minSdk；模型资源约 3.76 MB；真人运动、眼镜、暗光、侧躺遮挡与长时间阅读功耗尚待真机数据校准。
 - **设备覆盖**：平板、弱网、大图/长图、内存压力、TalkBack 和大字体需要真实验收环境。
 - **状态口径**：现有测试文件和静态实现不能替代运行结果，未验收项不得写成“已稳定”。
 
@@ -314,6 +327,7 @@
 | 收藏/历史 | `../heimanmanga-flutter-app/lib/widgets/favorites_page.dart`、`../heimanmanga-flutter-app/lib/widgets/history_page.dart` | `app/src/main/java/io/xiuusi/heimanmanga/ui/favorites/`；历史待创建，本轮不增加历史 Tab |
 | 详情 | `../heimanmanga-flutter-app/lib/widgets/manga_detail_page.dart`、`../heimanmanga-flutter-app/lib/widgets/detail/`、网页 `manga-detail.html` | `app/src/main/java/io/xiuusi/heimanmanga/ui/detail/`（含 `DetailTagSection.kt`、`TagDetailViewModel.kt`） |
 | 阅读器 | `../heimanmanga-flutter-app/lib/widgets/enhanced_reader_page.dart`、`../heimanmanga-flutter-app/lib/widgets/reader/` | `app/src/main/java/io/xiuusi/heimanmanga/ui/reader/` |
+| 眨眼翻页 | — | `app/src/main/java/io/xiuusi/heimanmanga/ui/reader/blink/`、`app/src/main/assets/face_landmarker.task` |
 | 设置/关于 | `../heimanmanga-flutter-app/lib/widgets/settings_page.dart`、`../heimanmanga-flutter-app/lib/widgets/about_page.dart` | `app/src/main/java/io/xiuusi/heimanmanga/ui/settings/`（含 `AboutScreen.kt`；第三方许可证聚合待完成） |
 | 网络与模型 | `../heimanmanga-flutter-app/lib/services/api_service.dart`、`../heimanmanga-flutter-app/lib/models/manga.dart` | `app/src/main/java/io/xiuusi/heimanmanga/data/remote/`、`data/model/`、`data/repository/TagRepository.kt` |
 | 本地数据 | `../heimanmanga-flutter-app/lib/models/drift_models.dart`、`../heimanmanga-flutter-app/lib/services/` | `app/src/main/java/io/xiuusi/heimanmanga/data/local/`、`data/repository/ReadingProgressRepository.kt`、`app/schemas/`（Room v2） |
@@ -334,5 +348,9 @@
 | 2026-11-16 | TAG-01、TAG-02、TAG-03、DETAIL-05、DATA-01、READER-04、QA-01 | 完成标签分类/搜索/无限滚动结果、独立标签仓库及网页式详情标签（说明、6 本分页、关闭、相关漫画跳转）；同步任务表并增加代际保护，修复预加载暂停并发崩溃 | 单元测试与构建通过；首次设备安装超时执行 0 项，手动安装后重跑并修复问题，最终 PGP110 29 项设备测试通过、0 失败；真实 `touhou` 73 本结果、详情 2/13 状态恢复通过 | 历史、逐章状态、完整阅读进度和 Flutter 自动导入待后续；历史 Tab 仍未加入 |
 | 2026-12-05 | APP-01、APP-02、APP-04、APP-05、HIST-01、HIST-02、STAT-01、SETTINGS-02、SETTINGS-03、DATA-03、DATA-04、QA-01 | 完成阶段 1 总装接线与门禁恢复：主导航保持 4 Tab（接入 `MainNavigation` 适配平板侧栏），阅读历史入口放入设置页“数据管理”并支持返回刷新统计；接入 `SettingsViewModel`、`AppTransitions`、`FlutterLegacyImporter` 启动导入与全局单例 `ReadingProgressWriteCoordinator`；修复 2 个失败单测、2 个设备测试、1 处弃用图标警告与 57 处 `RestrictedApi` Lint 报错 | `./gradlew --offline testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 全绿（131 单测通过、Lint 0 errors）；`bash -n tool/build_release.sh` 通过；PGP110（Android 15）`./gradlew --offline connectedDebugAndroidTest` 51 项通过、0 失败 | 阶段 2 待开展阅读器手势全面重写、视觉衔接动画曲线升级与封面 Hero；`DATA-03` 仍需同签名 Flutter → 原生覆盖安装实机验收 |
 | 2026-12-05 | READER-06、APP-05、DETAIL-04 | 完成阶段 2：全面重写阅读器手势（`ReaderGestures.kt` 支持双指焦点缩放 1x–4x、双击 1x↔2.5x 弹簧缩放、放大平移边界约束、贴边自然交还翻页、RTL 点击区修正、切页自动重置）；升级全局页面转场与翻页/控制栏动效曲线为 `EmphasizedDecelerateEasing` + 视差位移与纵深缩放；接入 `SharedTransitionLayout` 全站列表→详情封面 Hero 与 `MangaPreviewCache` 详情首帧衔接；新增 `ReaderGesturesTest` 5 项单测 | `./gradlew --offline testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 全绿（136 单测通过、Lint 0 errors）；PGP110（Android 15）51 项设备测试通过（首次首测偶发未亮屏，`AppShellUiTest` 复跑 3/3 通过） | 阶段 3 待开展 Flutter 同签名覆盖升级实测、大图/长图/旋转/弱网压测与平板宽度联调 |
+| 2026-12-29 | READER-09 | 新增眨眼翻页（v1 仅横向单页/双页）：CameraX + MediaPipe Face Landmarker 本机检测、纯 Kotlin 状态机、开关/权限/首次引导/不可用重试、顶栏眼睛图标与沉浸式灵动岛胶囊；竖向/网漫按用户要求暂不支持；更新 README 与 palan 记录 | `testDebugUnitTest` 157 项通过、0 失败；`lintDebug` 0 errors；`assembleDebug`、`assembleDebugAndroidTest` 通过；PGP110（Android 15）设备测试 13 项通过、0 失败；真机手动验证权限、引导、指示器、持久化、相机启动与释放、竖向切换停用/切回恢复 | 真人运动下实际眨眼翻页待现场验收；竖向/网漫暂不支持；v1 无灵敏度/手势配置 UI；阈值、眼镜/暗光/侧躺与长时间功耗待真机校准 |
+| 2026-12-29 | RELEASE-01（发行构建） | 编译 native-v0.1.28 三 ABI 发行版；修复 `tool/build_release.sh` 对新版 apksigner（V2 Signer 证书摘要格式）的解析并兼容旧版 `Signer #1` 格式 | `bash tool/build_release.sh` 通过：三 ABI 包名/版本、签名证书一致性、SHA256SUMS 全部校验通过；产物 `build/release/heimanmanga-0.1.28-*.apk`（arm64 23M、armv7 19M、x86_64 27M）；含 `face_landmarker.task` 与 MediaPipe 原生库 | 版本号未提升（仍 0.1.28 / versionCode 4）；发行版未在真机覆盖安装做冒烟验收 |
+| 2026-12-29 | RELEASE-01（发行版热修） | 修复 release 包 R8 混淆导致 MediaPipe FaceLandmarker 初始化失败：`com.google.common.flogger.**` 被改名为 `C4.d`，`Graph.<clinit>` 调用 Flogger 栈查找抛 `no caller found on the stack`；原规则误保留 `com.google.flogger.**`，补充保留 `com.google.common.flogger.**` 后重编发行版 | 在 PLZ110（Android 17）安装修复后的 release 0.1.28：进入阅读器 FaceLandmarker 初始化无异常、相机 ACTIVE、顶栏眼睛指示器显示；三 ABI 编译、签名校验与 SHA256SUMS 均通过 | debug 构建且不做 R8 时正常，发行版冒烟此前缺失；建议后续发版把 release 真机模型初始化纳入验收清单，并继续收集真人眨眼/不同厂商设备结果 |
+| 2026-12-29 | APP-03（纯黑修复）、RELEASE-01（版本迭代） | 纯黑主题补充覆盖 `colorScheme.background`，修复 `Scaffold` 页面底色仍跟随动态主题色的问题；版本号提升为 `0.1.29`（`versionCode = 5`）并同步更新主题测试与文档 | `./gradlew :app:compileDebugKotlin` 通过；PLZ110（Android 17）开启纯黑后截屏采样页面背景像素为 `#000000`；`bash tool/build_release.sh` 通过，产物 `build/release/heimanmanga-0.1.29-*.apk` 三 ABI 的包名/版本、签名证书与 SHA256SUMS 校验通过；设备 UI 测试因 Android 17 上 Espresso `InputManager.getInstance` 兼容问题在 `onIdle` 阶段失败 | 需在兼容设备上补跑 `SettingsThemeUiTest`；发行版未做真机覆盖安装；建议标签 `native-v0.1.29` |
 
 后续日志格式：`日期 | 工作项 ID | 实际改动 | 命令/真机验证结果 | 遗留问题`。

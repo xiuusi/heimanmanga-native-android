@@ -192,6 +192,39 @@ class ReaderSettingsViewModelTest {
         advanceUntilIdle()
         assertEquals(1, repository.nextChapterRequests)
     }
+
+    @Test
+    fun blinkPageTurnIsPersistedAndGuideBlocksTurnsUntilDismissed() = runTest {
+        val settings = InMemoryReaderSettingsStore().apply {
+            autoHideSeconds = 0
+            blinkPageTurnEnabled = true
+        }
+        val viewModel = ReaderViewModel("m1", "c1", SettingsRepository(), NoOpProgress, settings)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.blinkPageTurnEnabled)
+
+        viewModel.setBlinkPageTurnEnabled(false)
+        assertFalse(settings.blinkPageTurnEnabled)
+        assertFalse(viewModel.uiState.value.blinkPageTurnEnabled)
+        viewModel.setBlinkPageTurnEnabled(true)
+        assertTrue(settings.blinkPageTurnEnabled)
+
+        viewModel.showBlinkGuideIfNeeded()
+        assertTrue(viewModel.uiState.value.blinkGuideVisible)
+        assertTrue(viewModel.uiState.value.hasBlockingDialog)
+        viewModel.nextPage()
+        assertEquals(0, viewModel.uiState.value.currentPage)
+
+        viewModel.dismissBlinkGuide()
+        assertFalse(viewModel.uiState.value.blinkGuideVisible)
+        assertFalse(viewModel.uiState.value.hasBlockingDialog)
+        assertTrue(settings.blinkPageTurnGuideSeen)
+        viewModel.nextPage()
+        assertEquals(1, viewModel.uiState.value.currentPage)
+
+        viewModel.showBlinkGuideIfNeeded()
+        assertFalse("引导只应出现一次", viewModel.uiState.value.blinkGuideVisible)
+    }
 }
 
 private val NoOpProgress get() = InMemoryReadingProgressStore()

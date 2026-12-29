@@ -30,6 +30,8 @@ interface ReaderSettingsStore {
     var brightness: Float
     var autoHideSeconds: Int
     var volumeButtonNavigation: Boolean
+    var blinkPageTurnEnabled: Boolean
+    var blinkPageTurnGuideSeen: Boolean
 }
 
 class SharedPreferencesReaderSettingsStore(context: Context) : ReaderSettingsStore {
@@ -80,6 +82,14 @@ class SharedPreferencesReaderSettingsStore(context: Context) : ReaderSettingsSto
         get() = preferences.getBoolean(KEY_VOLUME_BUTTON_NAVIGATION, true)
         set(value) = preferences.edit().putBoolean(KEY_VOLUME_BUTTON_NAVIGATION, value).apply()
 
+    override var blinkPageTurnEnabled: Boolean
+        get() = preferences.getBoolean(KEY_BLINK_PAGE_TURN_ENABLED, false)
+        set(value) = preferences.edit().putBoolean(KEY_BLINK_PAGE_TURN_ENABLED, value).apply()
+
+    override var blinkPageTurnGuideSeen: Boolean
+        get() = preferences.getBoolean(KEY_BLINK_PAGE_TURN_GUIDE_SEEN, false)
+        set(value) = preferences.edit().putBoolean(KEY_BLINK_PAGE_TURN_GUIDE_SEEN, value).apply()
+
     private companion object {
         const val KEY_PRELOAD = "preload_enabled"
         const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
@@ -90,6 +100,8 @@ class SharedPreferencesReaderSettingsStore(context: Context) : ReaderSettingsSto
         const val KEY_BRIGHTNESS = "brightness"
         const val KEY_AUTO_HIDE_SECONDS = "auto_hide_seconds"
         const val KEY_VOLUME_BUTTON_NAVIGATION = "volume_button_navigation"
+        const val KEY_BLINK_PAGE_TURN_ENABLED = "blink_page_turn_enabled"
+        const val KEY_BLINK_PAGE_TURN_GUIDE_SEEN = "blink_page_turn_guide_seen"
     }
 }
 
@@ -103,4 +115,6 @@ class InMemoryReaderSettingsStore : ReaderSettingsStore {
     override var brightness: Float = 1f
     override var autoHideSeconds: Int = 3
     override var volumeButtonNavigation: Boolean = true
+    override var blinkPageTurnEnabled: Boolean = false
+    override var blinkPageTurnGuideSeen: Boolean = false
 }

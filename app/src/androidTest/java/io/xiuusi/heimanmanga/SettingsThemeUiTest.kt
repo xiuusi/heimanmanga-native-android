@@ -86,25 +86,33 @@ class SettingsThemeUiTest {
             ThemeSettings(mode = ThemeMode.LIGHT, pureBlack = true, dynamicColor = false),
         )
         var observedSurface: Color? = null
+        var observedBackground: Color? = null
         composeRule.setContent {
             HeimanTheme(state.value) {
                 val surface = MaterialTheme.colorScheme.surface
-                SideEffect { observedSurface = surface }
+                val background = MaterialTheme.colorScheme.background
+                SideEffect {
+                    observedSurface = surface
+                    observedBackground = background
+                }
                 Box {}
             }
         }
 
         composeRule.waitForIdle()
         assertNotEquals(Color.Black, observedSurface)
+        assertNotEquals(Color.Black, observedBackground)
         composeRule.runOnUiThread {
             state.value = state.value.copy(mode = ThemeMode.DARK)
         }
         composeRule.waitForIdle()
         assertEquals(Color.Black, observedSurface)
+        assertEquals(Color.Black, observedBackground)
 
         composeRule.runOnUiThread { state.value = state.value.copy(pureBlack = false) }
         composeRule.waitForIdle()
         assertNotEquals(Color.Black, observedSurface)
+        assertNotEquals(Color.Black, observedBackground)
     }
 
     private fun showSettings(state: MutableState<ThemeSettings>) {

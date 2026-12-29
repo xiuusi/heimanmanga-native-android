@@ -1,8 +1,17 @@
 package io.xiuusi.heimanmanga.ui.reader
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -47,6 +56,7 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,6 +86,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -93,11 +104,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import io.xiuusi.heimanmanga.BuildConfig
 import io.xiuusi.heimanmanga.data.local.InMemoryReaderSettingsStore
 import io.xiuusi.heimanmanga.data.local.ReaderPageAnimation
 import io.xiuusi.heimanmanga.data.local.ReaderPageLayout
@@ -113,14 +126,30 @@ import io.xiuusi.heimanmanga.ui.components.LoadingState
 import io.xiuusi.heimanmanga.ui.theme.ControlsTransitionDurationMillis
 import io.xiuusi.heimanmanga.ui.theme.EmphasizedAccelerateEasing
 import io.xiuusi.heimanmanga.ui.theme.EmphasizedDecelerateEasing
+import io.xiuusi.heimanmanga.ui.reader.blink.BlinkCameraState
+import io.xiuusi.heimanmanga.ui.reader.blink.BlinkCameraStatus
+import io.xiuusi.heimanmanga.ui.reader.blink.BlinkIndicatorState
+import io.xiuusi.heimanmanga.ui.reader.blink.BlinkIslandIndicator
+import io.xiuusi.heimanmanga.ui.reader.blink.BlinkTopBarIndicator
+import io.xiuusi.heimanmanga.ui.reader.blink.ReaderBlinkAction
+import io.xiuusi.heimanmanga.ui.reader.blink.blinkIndicatorState
+import io.xiuusi.heimanmanga.ui.reader.blink.decideReaderBlinkAction
+import io.xiuusi.heimanmanga.ui.reader.blink.rememberBlinkCameraState
+import io.xiuusi.heimanmanga.ui.reader.blink.rememberDisplayCutoutRect
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 private val ReaderColors = darkColorScheme(
     primary = Color(0xFFD0BCFF),
     surface = Color(0xFF101014),
     surfaceContainer = Color(0xFF1D1B20),
 )
+
+/** 仅供测试注入眨眼触发源；生产环境为 null，走真实前置相机。 */
+internal val LocalReaderBlinkTriggers = staticCompositionLocalOf<Flow<Unit>?> { null }
 
 @Composable
 fun ReaderScreen(
@@ -149,6 +178,78 @@ fun ReaderScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val window = (context as? Activity)?.window
+    val blinkTriggerOverride = LocalReaderBlinkTriggers.current
+
+    var cameraPermissionGranted by remember { mutableStateOf(hasCameraPermission(context)) }
+    var showBlinkPermissionDialog by remember { mutableStateOf(false) }
+    var blinkPermissionDenied by remember { mutableStateOf(false) }
+    var blinkRetryKey by remember { mutableIntStateOf(0) }
+    var blinkPulse by remember { mutableIntStateOf(0) }
+    val blinkTriggerEvents = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val granted = hasCameraPermission(context)
+        cameraPermissionGranted = granted
+        if (granted) blinkPermissionDenied = false
+    }
+
+    val blinkPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        cameraPermissionGranted = granted
+        if (granted) {
+            blinkPermissionDenied = false
+            viewModel.setBlinkPageTurnEnabled(true)
+        } else {
+            blinkPermissionDenied = true
+            viewModel.setBlinkPageTurnEnabled(false)
+        }
+    }
+
+    val onBlinkPageTurnChanged: (Boolean) -> Unit = { enabled ->
+        when {
+            !enabled -> {
+                blinkPermissionDenied = false
+                viewModel.setBlinkPageTurnEnabled(false)
+            }
+
+            cameraPermissionGranted -> {
+                blinkPermissionDenied = false
+                viewModel.setBlinkPageTurnEnabled(true)
+            }
+
+            else -> showBlinkPermissionDialog = true
+        }
+    }
+
+    val blinkCameraState = rememberBlinkCameraState(
+        enabled = blinkTriggerOverride == null &&
+            state.blinkPageTurnEnabled &&
+            cameraPermissionGranted &&
+            !state.vertical,
+        retryKey = blinkRetryKey,
+        onTrigger = {
+            if (viewModel.uiState.value.blinkGuideVisible) {
+                if (BuildConfig.DEBUG) Log.d("BlinkReader", "blink detected during guide")
+                viewModel.dismissBlinkGuide()
+            } else {
+                if (BuildConfig.DEBUG) Log.d("BlinkReader", "blink trigger dispatched")
+                blinkTriggerEvents.tryEmit(Unit)
+            }
+        },
+    )
+    val blinkIndicator = blinkIndicatorState(
+        enabled = state.blinkPageTurnEnabled,
+        permissionGranted = cameraPermissionGranted,
+        cameraState = blinkCameraState,
+        readingDirectionSupported = !state.vertical,
+    )
+
+    LaunchedEffect(state.vertical, state.blinkPageTurnEnabled, cameraPermissionGranted) {
+        if (!state.vertical && state.blinkPageTurnEnabled && cameraPermissionGranted) {
+            viewModel.showBlinkGuideIfNeeded()
+        }
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.onPause() }
@@ -192,6 +293,9 @@ fun ReaderScreen(
     }
 
     MaterialTheme(colorScheme = ReaderColors) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val hasReaderContent =
+                !state.loading && state.error == null && state.imageFiles.isNotEmpty()
         Surface(
             modifier = Modifier.fillMaxSize().testTag("reader_screen"),
             color = Color.Black,
@@ -206,8 +310,52 @@ fun ReaderScreen(
                     actionLabel = "返回",
                     onAction = onExit,
                 )
-                else -> ReaderContent(state, viewModel, onExit, reduceMotion)
+                else -> ReaderContent(
+                    state = state,
+                    viewModel = viewModel,
+                    onExit = onExit,
+                    reduceMotion = reduceMotion,
+                    blinkIndicator = blinkIndicator,
+                    blinkTriggers = blinkTriggerOverride ?: blinkTriggerEvents,
+                    onBlinkPulse = { blinkPulse++ },
+                )
             }
+        }
+            if (blinkIndicator is BlinkIndicatorState.Active) {
+                val showTopBarEye = state.controlsVisible && hasReaderContent
+                if (!showTopBarEye) {
+                    BlinkIslandIndicator(
+                        cutoutBounds = rememberDisplayCutoutRect(),
+                        windowWidthPx = constraints.maxWidth,
+                        pulse = blinkPulse,
+                        modifier = Modifier.align(Alignment.TopStart),
+                    )
+                }
+            }
+        }
+        if (showBlinkPermissionDialog) {
+            AlertDialog(
+                onDismissRequest = { showBlinkPermissionDialog = false },
+                title = { Text("开启眨眼翻页") },
+                text = {
+                    Text("眨眼翻页需要使用前置摄像头。画面仅在本机用于判断睁眼/闭眼，不保存、不上传。")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showBlinkPermissionDialog = false
+                            blinkPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        },
+                        modifier = Modifier.testTag("blink_permission_continue"),
+                    ) { Text("继续") }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showBlinkPermissionDialog = false },
+                        modifier = Modifier.testTag("blink_permission_cancel"),
+                    ) { Text("取消") }
+                },
+            )
         }
         state.resumePrompt?.let { prompt ->
             ReaderResumeDialog(
@@ -238,6 +386,28 @@ fun ReaderScreen(
                 onVolumeButtonNavigationChanged = viewModel::setVolumeButtonNavigation,
                 onPreloadChanged = viewModel::setPreloadEnabled,
                 onKeepScreenOnChanged = viewModel::setKeepScreenOn,
+                blinkPermissionDenied = blinkPermissionDenied,
+                cameraPermissionGranted = cameraPermissionGranted,
+                blinkUnavailableMessage =
+                    (blinkIndicator as? BlinkIndicatorState.Unavailable)?.message,
+                onBlinkPageTurnChanged = onBlinkPageTurnChanged,
+                onRetryBlinkCamera = { blinkRetryKey++ },
+                onOpenAppSettings = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+        if (state.blinkGuideVisible) {
+            BlinkGuideDialog(
+                cameraState = blinkCameraState,
+                onDismiss = viewModel::dismissBlinkGuide,
             )
         }
     }
@@ -249,6 +419,9 @@ private fun ReaderContent(
     viewModel: ReaderViewModel,
     onExit: () -> Unit,
     reduceMotion: Boolean,
+    blinkIndicator: BlinkIndicatorState,
+    blinkTriggers: Flow<Unit>,
+    onBlinkPulse: () -> Unit,
 ) {
     val manga = state.manga ?: return
     val chapter = state.currentChapter ?: return
@@ -331,6 +504,9 @@ private fun ReaderContent(
                         viewportSize = viewportSize,
                         onExit = onExit,
                         reduceMotion = reduceMotion,
+                        blinkTriggers = blinkTriggers,
+                        onBlinkPulse = onBlinkPulse,
+                        isZoomed = { zoomState.isZoomed },
                     )
                 }
             }
@@ -366,6 +542,7 @@ private fun ReaderContent(
             ReaderTopBar(
                 title = manga.title,
                 subtitle = chapter.displayTitle,
+                blinkIndicator = blinkIndicator,
                 onBack = {
                     action {
                         viewModel.saveProgress()
@@ -416,6 +593,9 @@ private fun HorizontalReader(
     viewportSize: ReaderImageSize,
     onExit: () -> Unit,
     reduceMotion: Boolean,
+    blinkTriggers: Flow<Unit>,
+    onBlinkPulse: () -> Unit,
+    isZoomed: () -> Boolean,
 ) {
     val manga = state.manga ?: return
     val chapter = state.currentChapter ?: return
@@ -437,6 +617,18 @@ private fun HorizontalReader(
         if (reduceMotion) snap<Float>(0) else state.pageAnimation.scrollAnimationSpec
     }
     val reportedPagerPage = remember(pagerState) { mutableIntStateOf(pagerState.currentPage) }
+    LaunchedEffect(blinkTriggers) {
+        blinkTriggers.collect {
+            val action = decideReaderBlinkAction(
+                state = viewModel.uiState.value,
+                zoomed = isZoomed(),
+                scrollInProgress = pagerState.isScrollInProgress,
+            )
+            if (action != ReaderBlinkAction.TURN_PAGE) return@collect
+            viewModel.nextPage()
+            onBlinkPulse()
+        }
+    }
     LaunchedEffect(pagerState.currentPage) {
         if (reportedPagerPage.intValue == pagerState.currentPage) return@LaunchedEffect
         reportedPagerPage.intValue = pagerState.currentPage
@@ -605,6 +797,7 @@ private fun VerticalReader(
 private fun ReaderTopBar(
     title: String,
     subtitle: String,
+    blinkIndicator: BlinkIndicatorState,
     onBack: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
@@ -621,8 +814,14 @@ private fun ReaderTopBar(
             }
         },
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "退出阅读")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "退出阅读")
+                }
+                BlinkTopBarIndicator(
+                    state = blinkIndicator,
+                    modifier = Modifier.padding(end = 4.dp),
+                )
             }
         },
         actions = {
@@ -827,6 +1026,12 @@ private fun ReaderSettingsSheet(
     onVolumeButtonNavigationChanged: (Boolean) -> Unit,
     onPreloadChanged: (Boolean) -> Unit,
     onKeepScreenOnChanged: (Boolean) -> Unit,
+    blinkPermissionDenied: Boolean,
+    cameraPermissionGranted: Boolean,
+    blinkUnavailableMessage: String?,
+    onBlinkPageTurnChanged: (Boolean) -> Unit,
+    onRetryBlinkCamera: () -> Unit,
+    onOpenAppSettings: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
     fun action(block: () -> Unit) {
@@ -966,6 +1171,52 @@ private fun ReaderSettingsSheet(
                     onCheckedChange = { action { onVolumeButtonNavigationChanged(it) } },
                     modifier = Modifier.testTag("reader_volume_navigation_switch"),
                 )
+                ReaderSettingSwitch(
+                    title = "眨眼翻页",
+                    description = "前置摄像头检测眨眼，仅横向阅读生效；画面仅在本机处理",
+                    checked = state.blinkPageTurnEnabled,
+                    onCheckedChange = { action { onBlinkPageTurnChanged(it) } },
+                    modifier = Modifier.testTag("reader_blink_page_turn_switch"),
+                )
+                if (state.vertical) {
+                    Text(
+                        "竖向/网漫模式暂不支持眨眼翻页，切到横向阅读后生效。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("reader_blink_vertical_note"),
+                    )
+                }
+                if (blinkPermissionDenied && !state.blinkPageTurnEnabled) {
+                    Text(
+                        "未获得相机权限，无法开启眨眼翻页。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("reader_blink_permission_message"),
+                    )
+                    TextButton(
+                        onClick = { action(onOpenAppSettings) },
+                        modifier = Modifier.testTag("reader_blink_app_settings"),
+                    ) { Text("去系统设置") }
+                }
+                if (state.blinkPageTurnEnabled && blinkUnavailableMessage != null) {
+                    Text(
+                        "眨眼翻页不可用：$blinkUnavailableMessage",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("reader_blink_unavailable_message"),
+                    )
+                    if (cameraPermissionGranted) {
+                        TextButton(
+                            onClick = { action(onRetryBlinkCamera) },
+                            modifier = Modifier.testTag("reader_blink_retry"),
+                        ) { Text("重试") }
+                    } else {
+                        TextButton(
+                            onClick = { action(onOpenAppSettings) },
+                            modifier = Modifier.testTag("reader_blink_app_settings"),
+                        ) { Text("去系统设置") }
+                    }
+                }
             }
             ReaderSettingsSection("阅读优化") {
                 ReaderSettingSwitch(
@@ -1085,3 +1336,68 @@ private fun pageLayoutLabel(layout: ReaderPageLayout): String = when (layout) {
     ReaderPageLayout.DOUBLE -> "双页"
     ReaderPageLayout.AUTO -> "自动"
 }
+
+@Composable
+private fun BlinkGuideDialog(
+    cameraState: BlinkCameraState,
+    onDismiss: () -> Unit,
+) {
+    LaunchedEffect(cameraState.status) {
+        if (cameraState.status == BlinkCameraStatus.RUNNING) {
+            delay(3_000)
+            if (BuildConfig.DEBUG) Log.d("BlinkReader", "guide auto-dismiss after timeout")
+            onDismiss()
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("blink_guide_dialog"),
+        title = { Text("眨眼翻页已开启") },
+        text = {
+            Column {
+                Text("对着前置摄像头正常眨一次眼，确认能够被识别。")
+                Spacer(Modifier.height(12.dp))
+                when (cameraState.status) {
+                    BlinkCameraStatus.RUNNING -> Text(
+                        "等待眨眼…（约 3 秒后自动关闭）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+
+                    BlinkCameraStatus.STARTING, BlinkCameraStatus.STOPPED -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("正在启动摄像头…", style = MaterialTheme.typography.bodySmall)
+                    }
+
+                    BlinkCameraStatus.UNAVAILABLE -> Text(
+                        cameraState.message ?: "前置摄像头不可用",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "画面仅在本机处理，不保存、不上传。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("blink_guide_skip"),
+            ) { Text("跳过") }
+        },
+    )
+}
+
+private fun hasCameraPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED

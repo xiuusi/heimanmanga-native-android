@@ -146,7 +146,12 @@ for abi in "${ABIS[@]}"; do
   [[ "$package_line" == "$expected_prefix"* ]] || fail "$abi APK 包名或版本不匹配：$package_line"
 
   certificate_output="$("$APKSIGNER" verify --verbose --print-certs "$output_apk")" || fail "$abi APK 签名验证失败"
-  digest="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest: / { print $2; exit }' <<< "$certificate_output")"
+  # 兼容旧版（Signer #1 certificate SHA-256 digest: ...）与新版 apksigner
+  # （V2 Signer: certificate SHA-256 digest: ...）两种输出格式。
+  digest="$(
+    grep -m1 -E 'certificate SHA-256 digest:' <<< "$certificate_output" |
+      sed -E 's/.*certificate SHA-256 digest:[[:space:]]*([0-9a-fA-F]+).*/\1/'
+  )"
   [[ -n "$digest" ]] || fail "无法读取 $abi APK 的签名证书摘要"
   digest="${digest,,}"
   if [[ -z "$reference_digest" ]]; then

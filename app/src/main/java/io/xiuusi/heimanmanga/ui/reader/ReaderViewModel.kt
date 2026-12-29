@@ -67,6 +67,8 @@ data class ReaderUiState(
     val brightness: Float = 1f,
     val autoHideSeconds: Int = 3,
     val volumeButtonNavigation: Boolean = true,
+    val blinkPageTurnEnabled: Boolean = false,
+    val blinkGuideVisible: Boolean = false,
 ) {
     val currentChapter: Chapter?
         get() = chapters.getOrNull(chapterIndex)
@@ -76,7 +78,7 @@ data class ReaderUiState(
             readingDirection == ReadingDirection.WEBTOON
 
     val hasBlockingDialog: Boolean
-        get() = settingsOpen || chapterListOpen || resumePrompt != null
+        get() = settingsOpen || chapterListOpen || resumePrompt != null || blinkGuideVisible
 
     val readingProgress: Float
         get() = ReaderPageMath.readingProgress(currentPage, imageFiles.size)
@@ -117,6 +119,7 @@ class ReaderViewModel(
             brightness = settingsStore.brightness.coerceIn(0.1f, 1f),
             autoHideSeconds = settingsStore.autoHideSeconds.coerceAtLeast(0),
             volumeButtonNavigation = settingsStore.volumeButtonNavigation,
+            blinkPageTurnEnabled = settingsStore.blinkPageTurnEnabled,
         ),
     )
     val uiState = _uiState.asStateFlow()
@@ -535,6 +538,29 @@ class ReaderViewModel(
     fun setVolumeButtonNavigation(enabled: Boolean) {
         settingsStore.volumeButtonNavigation = enabled
         _uiState.update { it.copy(volumeButtonNavigation = enabled) }
+    }
+
+    /**
+     * 切换眨眼翻页。相机权限等 UI 前置检查由调用方完成；
+     * 这里只负责持久化开关本身。
+     */
+    fun setBlinkPageTurnEnabled(enabled: Boolean) {
+        settingsStore.blinkPageTurnEnabled = enabled
+        _uiState.update { it.copy(blinkPageTurnEnabled = enabled) }
+    }
+
+    /** 首次开启后展示一次眨眼引导；已在引导中或已经看过的设备不会重复展示。 */
+    fun showBlinkGuideIfNeeded() {
+        if (settingsStore.blinkPageTurnGuideSeen) return
+        if (_uiState.value.blinkGuideVisible) return
+        _uiState.update { it.copy(blinkGuideVisible = true) }
+    }
+
+    fun dismissBlinkGuide() {
+        if (!_uiState.value.blinkGuideVisible) return
+        settingsStore.blinkPageTurnGuideSeen = true
+        _uiState.update { it.copy(blinkGuideVisible = false) }
+        scheduleAutoHide()
     }
 
     fun onVolumeKey(keyCode: Int, action: Int = KeyEvent.ACTION_DOWN): Boolean {

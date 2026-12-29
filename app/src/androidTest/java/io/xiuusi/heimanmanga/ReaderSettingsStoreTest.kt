@@ -39,6 +39,8 @@ class ReaderSettingsStoreTest {
         store.volumeButtonNavigation = false
         store.preloadEnabled = false
         store.keepScreenOn = true
+        store.blinkPageTurnEnabled = true
+        store.blinkPageTurnGuideSeen = true
 
         val restored = SharedPreferencesReaderSettingsStore(context)
         assertEquals(ReadingDirection.WEBTOON, restored.readingDirection)
@@ -50,6 +52,8 @@ class ReaderSettingsStoreTest {
         assertFalse(restored.volumeButtonNavigation)
         assertFalse(restored.preloadEnabled)
         assertTrue(restored.keepScreenOn)
+        assertTrue(restored.blinkPageTurnEnabled)
+        assertTrue(restored.blinkPageTurnGuideSeen)
     }
 
     @Test
