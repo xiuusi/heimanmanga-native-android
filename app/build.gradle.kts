@@ -34,7 +34,7 @@ android {
         versionCode = 5
         versionName = "0.1.29"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        resValue("string", "app_name", "嘿！——漫")
+        resValue("string", "app_name", "嘿漫 Native")
     }
 
     signingConfigs {

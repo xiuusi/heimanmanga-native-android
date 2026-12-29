@@ -1,4 +1,4 @@
-# 嘿！——漫 · 原生 Android 版
+# 嘿漫 Native · 原生 Android 版
 
 ## 项目简介
 

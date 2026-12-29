@@ -120,7 +120,7 @@ private fun AboutContent(
                             .clip(RoundedCornerShape(24.dp))
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
                     )
-                    Text("嘿！——漫", style = MaterialTheme.typography.titleLarge)
+                    Text("嘿漫 Native", style = MaterialTheme.typography.titleLarge)
                     Text(
                         "版本 ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
                         style = MaterialTheme.typography.bodySmall,
@@ -131,7 +131,7 @@ private fun AboutContent(
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text("应用简介", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "嘿！——漫是一款以简洁（漏）为主的漫画 App。本应用绝不可能有任何广告" +
+                                "嘿漫 Native 是一款以简洁（漏）为主的漫画 App。本应用绝不可能有任何广告" +
                                     "（因为我也搞不来）；可能会死，但绝对不会变质，因为大概会在变质前死。",
                                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.6f),
                                 textAlign = TextAlign.Start,

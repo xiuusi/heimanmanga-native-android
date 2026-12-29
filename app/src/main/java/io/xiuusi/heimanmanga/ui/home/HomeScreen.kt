@@ -108,7 +108,7 @@ fun HomeScreen(
                 )
             }
             MainTopBar(
-                title = "嘿！——漫",
+                title = "嘿漫 Native",
                 themeMode = themeMode,
                 onThemeClick = onThemeClick,
                 onSettingsClick = onSettingsClick,
