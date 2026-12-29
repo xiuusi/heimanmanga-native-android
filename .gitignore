@@ -3,19 +3,50 @@
 .kotlin/
 build/
 app/build/
+release/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
 local.properties
 .cxx/
-*.iml
+.externalNativeBuild/
+
+# Android Studio / 编辑器
 .idea/
+*.iml
+.navigation/
+captures/
+.vscode/
+.fleet/
 
 # 发布签名凭据 — 绝不入库
 key.properties
+keystore.properties
+signing.properties
 *.jks
 *.keystore
+*.p12
+*.pfx
 
 # 本地规划 / 审查 / 证据归档
 /docs/
 
-# 系统与编辑器
-.DS_Store
+# 环境变量、日志与临时文件
+.env
+.env.*
+!.env.example
+*.log
+*.hprof
+*.tmp
+*.bak
+*.orig
+*.rej
+*~
 *.swp
+
+# 系统文件
+.DS_Store
+Thumbs.db
+Desktop.ini
