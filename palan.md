@@ -211,9 +211,9 @@
 - `QA-01` **自动化测试**｜状态：`已迁移`｜验证：`UI 测试通过`
   - 原生现状：131 项单元测试通过；2026-12-05 在 PGP110（Android 15）运行 51 项设备 UI / 数据库测试，0 失败，覆盖导航壳层、设置历史入口、收藏、历史、主题、Room 迁移、Flutter 老数据导入、阅读进度、标签及详情标签展开。
 
-- `QA-02` **原生 CI**｜状态：`已迁移`｜验证：`未执行`
+- `QA-02` **原生 CI**｜状态：`已移除`｜验证：`不适用`
   - Flutter 基线：GitHub Actions 执行 Flutter analyze/test 和 UI Token 门禁。
-  - 原生现状：已在 `.github/workflows/ci.yml` 增加 `native-test-and-build`（JVM 单测、Lint、APK 构建、`shellcheck`）与 `native-api35-ui`（API 35 模拟器设备测试），待代码提交推送后在 GitHub Actions 验证运行。
+  - 原生现状：按用户要求移除 GitHub Actions 工作流；当前通过本地 Gradle 测试、Lint、发行构建脚本与真机测试验证。
 
 - `RELEASE-01` **构建发布**｜状态：`部分迁移`｜验证：`未执行`
   - Flutter 基线：release 签名、分 ABI 产物、校验和及覆盖升级验证。
@@ -243,7 +243,7 @@
 
 - 完成平板、统一动效、减少动画和 TalkBack 适配。
 - 完成弱网、大图、长图、旋转、内存压力及覆盖升级的真机验证。
-- 加入原生 CI，补齐签名、构建产物、校验和与发布验收。
+- 补齐签名、构建产物、校验和与发布验收。
 
 ## 4. 不纳入本轮迁移基线的候选项
 
@@ -332,7 +332,7 @@
 | 网络与模型 | `../heimanmanga-flutter-app/lib/services/api_service.dart`、`../heimanmanga-flutter-app/lib/models/manga.dart` | `app/src/main/java/io/xiuusi/heimanmanga/data/remote/`、`data/model/`、`data/repository/TagRepository.kt` |
 | 本地数据 | `../heimanmanga-flutter-app/lib/models/drift_models.dart`、`../heimanmanga-flutter-app/lib/services/` | `app/src/main/java/io/xiuusi/heimanmanga/data/local/`、`data/repository/ReadingProgressRepository.kt`、`app/schemas/`（Room v2） |
 | 原生测试 | `../heimanmanga-flutter-app/test/` | `app/src/test/`、`app/src/androidTest/` |
-| 发布配置 | `../heimanmanga-flutter-app/tool/build_release.sh`、`../heimanmanga-flutter-app/.github/workflows/ci.yml` | `app/build.gradle.kts`、`app/proguard-rules.pro`、`tool/build_release.sh`、`.github/workflows/ci.yml` |
+| 发布配置 | `../heimanmanga-flutter-app/tool/build_release.sh`、`../heimanmanga-flutter-app/.github/workflows/ci.yml` | `app/build.gradle.kts`、`app/proguard-rules.pro`、`tool/build_release.sh` |
 
 ## 8. 工作日志
 
@@ -352,5 +352,6 @@
 | 2026-12-29 | RELEASE-01（发行构建） | 编译 native-v0.1.28 三 ABI 发行版；修复 `tool/build_release.sh` 对新版 apksigner（V2 Signer 证书摘要格式）的解析并兼容旧版 `Signer #1` 格式 | `bash tool/build_release.sh` 通过：三 ABI 包名/版本、签名证书一致性、SHA256SUMS 全部校验通过；产物 `build/release/heimanmanga-0.1.28-*.apk`（arm64 23M、armv7 19M、x86_64 27M）；含 `face_landmarker.task` 与 MediaPipe 原生库 | 版本号未提升（仍 0.1.28 / versionCode 4）；发行版未在真机覆盖安装做冒烟验收 |
 | 2026-12-29 | RELEASE-01（发行版热修） | 修复 release 包 R8 混淆导致 MediaPipe FaceLandmarker 初始化失败：`com.google.common.flogger.**` 被改名为 `C4.d`，`Graph.<clinit>` 调用 Flogger 栈查找抛 `no caller found on the stack`；原规则误保留 `com.google.flogger.**`，补充保留 `com.google.common.flogger.**` 后重编发行版 | 在 PLZ110（Android 17）安装修复后的 release 0.1.28：进入阅读器 FaceLandmarker 初始化无异常、相机 ACTIVE、顶栏眼睛指示器显示；三 ABI 编译、签名校验与 SHA256SUMS 均通过 | debug 构建且不做 R8 时正常，发行版冒烟此前缺失；建议后续发版把 release 真机模型初始化纳入验收清单，并继续收集真人眨眼/不同厂商设备结果 |
 | 2026-12-29 | APP-03（纯黑修复）、RELEASE-01（版本迭代） | 纯黑主题补充覆盖 `colorScheme.background`，修复 `Scaffold` 页面底色仍跟随动态主题色的问题；版本号提升为 `0.1.29`（`versionCode = 5`）并同步更新主题测试与文档 | `./gradlew :app:compileDebugKotlin` 通过；PLZ110（Android 17）开启纯黑后截屏采样页面背景像素为 `#000000`；`bash tool/build_release.sh` 通过，产物 `build/release/heimanmanga-0.1.29-*.apk` 三 ABI 的包名/版本、签名证书与 SHA256SUMS 校验通过；设备 UI 测试因 Android 17 上 Espresso `InputManager.getInstance` 兼容问题在 `onIdle` 阶段失败 | 需在兼容设备上补跑 `SettingsThemeUiTest`；发行版未做真机覆盖安装；建议标签 `native-v0.1.29` |
+| 2026-12-29 | QA-02（CI） | 按用户要求删除 `.github/workflows/ci.yml`，移除 GitHub Actions 的 push/PR 自动检查；同步清理 README 与 palan 中的 CI 说明 | 本地构建与发行构建不依赖 CI；工作流文件删除后 GitHub 不再触发该检查 | 历史 Actions 运行记录保留在 GitHub，可在 Actions 页面手动清理 |
 
 后续日志格式：`日期 | 工作项 ID | 实际改动 | 命令/真机验证结果 | 遗留问题`。

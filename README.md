@@ -32,7 +32,6 @@ settings.gradle.kts        # Gradle 工程设置
 tool/build_release.sh      # 签名校验、分 ABI release 构建与 SHA256SUMS 校验
 prototypes/                # 首页视觉原型
 palan.md                   # 迁移计划、进度、验收记录与代码索引
-.github/workflows/ci.yml   # 原生 CI（JVM 测试/lint/APK 与 API 35 模拟器测试）
 ```
 
 ## 眨眼翻页
@@ -80,11 +79,6 @@ bash tool/build_release.sh
 - 当前版本：`0.1.29`（`versionCode = 5`），基于 Flutter 基线 `0.1.28+4` 独立迭代。
 - Flutter 老数据（Drift 阅读进度、SharedPreferences 偏好）由应用内导入器在首次启动时迁移，
   详细策略见 [palan.md](palan.md) 第 6 节。
-
-## CI
-
-`.github/workflows/ci.yml` 包含两个作业：`native-test-and-build`（JVM 测试、Lint、Debug APK、
-测试 APK、发布脚本检查）与 `native-api35-ui`（API 35 模拟器设备测试）。
 
 ## 许可证
 
